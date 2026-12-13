@@ -33,6 +33,7 @@ test("downloads runnable R and Python bundles with full inputs and rejects parti
     mimeType: "application/zip",
     buffer: Buffer.from(packBundle(bundle)),
   });
+  await expect(page.getByLabel("Project title")).toHaveValue(bundle.project.title);
   await expect(page.locator(".statusbar")).toContainText("Ready");
   await page.getByText("File", { exact: true }).click();
   for (const [language, script] of [

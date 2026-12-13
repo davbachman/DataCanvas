@@ -81,8 +81,6 @@ export interface RunOptions {
   previewRows?: number;
   maxOutputRows?: number;
   maxSourceRows?: number;
-  /** Avoid full-table profiling in batch benchmarks with no inspector. */
-  skipProfiles?: boolean;
   onProgress?: (message: string) => void;
 }
 const sqlType: Record<string, string> = {
@@ -135,7 +133,6 @@ function list(v: any): string[] {
   return [];
 }
 export class Engine {
-  private skipProfiles = false;
   relations = new Map<string, Relation>();
   sqlStatements: string[] = [];
   sourceCache = new Map<
@@ -165,7 +162,7 @@ export class Engine {
     sql = "",
   ): Promise<TableResult> {
     const cacheKey = relation.cacheKey
-      ? `${relation.cacheKey}:${preview}:${this.skipProfiles}`
+      ? `${relation.cacheKey}:${preview}`
       : undefined;
     const saved = cacheKey ? this.snapshotCache.get(cacheKey) : undefined;
     if (saved)
@@ -184,7 +181,7 @@ export class Engine {
       `SELECT ${[...relation.columns.map((c) => (["date", "timestamp"].includes(c.type) ? `CAST(${q(c.id)} AS VARCHAR) AS ${q(c.id)}` : q(c.id))), q("__rid"), q("__lineage")].join(",")} FROM ${q(relation.name)} LIMIT ${Math.max(0, Math.floor(preview))}`,
     );
     let profiles: Profile[] = [];
-    if (relation.columns.length && !this.skipProfiles) {
+    if (relation.columns.length) {
       const fields = relation.columns.flatMap((c, i) => [
         `count(*)-count(${q(c.id)}) AS ${q("n" + i)}`,
         `count(DISTINCT ${q(c.id)}) AS ${q("d" + i)}`,
@@ -312,7 +309,6 @@ export class Engine {
   async run(bundle: Bundle, options: RunOptions = {}): Promise<RunResult> {
     const start = performance.now(),
       p = validateProject(bundle.project);
-    this.skipProfiles = !!options.skipProfiles;
     this.sqlStatements = [];
     for (const id of this.relations.keys())
       if (!p.sources.some((s) => s.id === id)) this.relations.delete(id);
@@ -347,7 +343,7 @@ export class Engine {
           message: `Source record ${i.row}: ${i.message}`,
         })),
       );
-      for (const c of s.columns.filter((c) => !this.skipProfiles && c.type !== "text")) {
+      for (const c of s.columns.filter((c) => c.type !== "text")) {
         const index = s.columns.findIndex((x) => x.id === c.id);
         const cache=this.sourceCache.get(s.id)!;
         const nonnull = cache.nonnull[index] ??= parsed.rows.reduce((n,row)=>n+Number(row[index]!==null),0),
@@ -394,7 +390,7 @@ export class Engine {
                   : op.kind === "check" && op.params.reference
                     ? [this.resolve(op.params.reference).cacheKey]
                     : [];
-            const /* semantic inputs only */ cacheKey = await fingerprint(
+            const cacheKey = await fingerprint(
               new TextEncoder().encode(
                 JSON.stringify({
                   semanticVersion: p.semanticVersion,
@@ -463,7 +459,7 @@ export class Engine {
               profiles: relation.columns.flatMap(c=>before.profiles.filter(p=>p.columnId===c.id)),
             } : await this.snapshot(op.id,relation,options.previewRows ?? 100,compiled.diagnostics,sql);
             if(projection && (options.previewRows ?? 100)<=100) {
-              this.snapshotCache.set(`${cacheKey}:${options.previewRows ?? 100}:${this.skipProfiles}`,after);
+              this.snapshotCache.set(`${cacheKey}:${options.previewRows ?? 100}`,after);
               if(this.snapshotCache.size>256) this.snapshotCache.delete(this.snapshotCache.keys().next().value!);
             }
             this.operationCache.set(op.id, {

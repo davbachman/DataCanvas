@@ -12,8 +12,12 @@ export function OutputProgress({project,result,checked,open,show,validation}:{
     const found=(kind==="chart"?project.charts:project.recipes).filter(o=>o.name===name);
     const item=found[0];
     const id=item && ("inputRecipeId" in item ? item.inputRecipeId : item.id);
+    const failed = result && (
+      result.errors.some(e => e.recipeId === id && (e.code !== "CHART" || (kind === "chart" && e.message.startsWith(name + " — ")))) ||
+      result.steps[id]?.some(step=>step.after?.diagnostics.some(d=>d.severity==="required"))
+    );
     const status=!item ? "Missing" : found.length>1 ? "Duplicate" :
-      result?.errors.some(e=>e.recipeId===id) ? "Failed" :
+      failed ? "Failed" :
       !completeRecipe(project,result,id) ? "Run needed" :
       kind==="chart" && checked[item.id]!==JSON.stringify(item) ? "Check chart" : "Ready";
     return {kind,name,item,status};

@@ -80,7 +80,7 @@ Summarize to one row containing the maximum of each of the ten Y columns.
 
 ### 9. Recipe `s` · 10 points
 
-Compute the sum across each row of Y. Retain row_id and sum.
+For each row of Y, compute the sum of c0 through c9. Start from grid to keep row_id. Return row_id and sum.
 
 **Keep these columns**
 

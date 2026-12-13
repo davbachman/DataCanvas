@@ -25,6 +25,20 @@ See the checked-in [native measurements](benchmark-native.json) and [Chromium me
 
 Native measurements: cold database startup **12 ms**, first full pipeline **4.10 s**, warm query **2 ms**, cached repeat **52 ms**. Native RSS grew from approximately **316 MiB to 749 MiB**, including JavaScript/native runtime overhead; the DuckDB memory budget is not a total-process RSS cap. Chromium completed the cold full worker run in **24.91 s** (engine work **24.00 s**) with **497** main-thread 50 ms timer ticks, confirming UI-thread availability during computation. Reported main-thread JavaScript heap grew from **30.7 MiB to 38.2 MiB**; this excludes worker/native memory.
 
+### Completed flight assignments
+
+The December 2026 classroom check measured five full projects using the public app at [c2820dc](https://github.com/davbachman/DataCanvas/commit/c2820dccf27eb83b475ebcddcfe18620dac4dde1). The private course workflow uses a Linux GitHub Actions runner and Node 24. It runs each reference project in a new Chromium context through **Review submission → Run and validate for submission**. The timer covers reopening the portable archive in a fresh worker, all recipes, chart computations and the completion check. It excludes the initial file selection and browser startup. Each project passed.
+
+| Assignment | Browser validation | Native first run | Native cached repeat |
+| --- | ---: | ---: | ---: |
+| HW02 | 52.1 s | 3.8 s | 0.08 s |
+| HW03 | 65.5 s | 8.1 s | 0.29 s |
+| HW06 | 84.7 s | 11.7 s | 0.74 s |
+| HW12 | 68.4 s | 8.1 s | 0.21 s |
+| HW15 | 91.9 s | 22.6 s | 7.86 s |
+
+Native timings cover recipe and chart computation with a 40-row preview and full profiling. The cached repeat reuses the same engine. These single runs illustrate the cost of full validation. Device speed, memory, and the choice of intermediate tables can change these times considerably. For interactive edits, keep a single branch selected or turn off automatic previews and run when ready.
+
 ## Known limitations
 
 - Local browser checks use installed Chromium because this environment blocks browser downloads. The GitHub Pages workflow installs and tests Chromium, Firefox, and WebKit; its status is the release gate. WebKit on Linux is not a test of Safari on an actual Mac/iPhone, and mobile-device behavior remains unverified.

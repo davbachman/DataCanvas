@@ -41,7 +41,7 @@ export function Report({
         .then(
           (r) => active && setCharts((current) => ({ ...current, [c.id]: r })),
         )
-        .catch((e) => onError(e.message));
+        .catch((e) => { if (active) onError(e.message); });
     return () => {
       active = false;
     };
@@ -217,8 +217,10 @@ export function Report({
                       Run the supporting recipe to refresh this figure.
                     </p>
                   )
-                ) : (
+                ) : completeRecipe(project, result, item.refId!) ? (
                   <DataTable table={result?.tables[item.refId!]} compact />
+                ) : (
+                  <p className="muted">Run the complete supporting recipe to refresh this table.</p>
                 )}
               </>
             )}

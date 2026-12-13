@@ -15,7 +15,7 @@ export function SubmissionChecklist({
   onChange,
   onClose,
   onSave,
-  saving, onValidate, running, validation,
+  saving, onValidate, running, validation, progress,
 }: {
   project: Project;
   result?: RunResult;
@@ -26,6 +26,7 @@ export function SubmissionChecklist({
   saving: boolean;
   onValidate:()=>void;
   running:boolean;
+  progress:string;
   validation:string;
 }) {
   const settings = project.submission || { enabled: false, required: [] };
@@ -162,6 +163,7 @@ export function SubmissionChecklist({
           Validate to test reopening and recompute every output. Unfinished steps are saved as drafts.
           The checklist checks completeness only. Recovery versions are stored on this device.
         </p>
+        {running && <p role="status" className="muted">{progress}</p>}
         {validation && <p role="status" className={validation.startsWith("Verified")?"success-box":"warning-box"}>{validation}</p>}
         <div className="toolbar">
           <button onClick={onValidate} disabled={running}>{running?"Running…":"Run and validate for submission"}</button>

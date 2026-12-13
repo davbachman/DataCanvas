@@ -100,6 +100,7 @@ const categories = [
 ];
 export default function App() {
   const [bundle, setBundle] = useState<Bundle>(),
+    [opening, setOpening] = useState(false),
     [selected, setSelected] = useState<{ kind: string; id: string }>({
       kind: "recipe",
       id: "clean",
@@ -437,16 +438,15 @@ export default function App() {
           if(!completeRecipe(b.project,r,c.inputRecipeId)) continue;
           if(mode!=="all" && mode!=="validate" && !b.project.submission?.required.some(item=>item.kind==="chart" && item.name===c.name)) continue;
           try {
+            setProgress("Computing chart · " + c.name);
             const resolved=await client.current.request("chart",{chart:c});
             if(serial!==runSerial.current) return;
             r.charts.push({id:c.id,authored:resolved.authored});
             checked[c.id]=JSON.stringify(c);
           } catch(e) {
             if(serial!==runSerial.current) return;
-            if(mode==="all" || mode==="validate") {
-              r.status="failed";
-              r.errors.push({recipeId:c.inputRecipeId,code:"CHART",message:c.name+" — "+(e as Error).message});
-            }
+            r.status="failed";
+            r.errors.push({recipeId:c.inputRecipeId,code:"CHART",message:c.name+" — "+(e as Error).message});
           }
         }
         if (serial!==runSerial.current) return;
@@ -471,6 +471,7 @@ export default function App() {
       if (serial !== runSerial.current) return;
       if(mode==="validate") setValidation("Validation failed. "+(e as Error).message);
       setStatus((e as Error).message === "Canceled" ? "canceled" : "failed");
+      setProgress((e as Error).message === "Canceled" ? "Canceled" : "Execution failed. Check the error details.");
       setError((e as Error).message);
     }
   }
@@ -481,6 +482,7 @@ export default function App() {
   }, [bundle?.project.projectId, bundle?.project.revision, bundle?.assets, auto]);
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
+      if (opening) return;
       const typing = ["INPUT", "TEXTAREA", "SELECT"].includes(
         (e.target as HTMLElement)?.tagName,
       );
@@ -499,7 +501,7 @@ export default function App() {
     };
     window.addEventListener("keydown", key);
     return () => window.removeEventListener("keydown", key);
-  }, [bundle, recipe, stepCount]);
+  }, [bundle, recipe, stepCount, opening]);
   function savePortable() {
     const current = bundleRef.current;
     if (!current) return;
@@ -796,7 +798,7 @@ export default function App() {
               ? "Needs attention"
               : "Starting";
   return (
-    <div className={"app " + (dark ? "dark" : "")}>
+    <div className={"app " + (dark ? "dark" : "")} inert={opening}>
       <header className="topbar">
         <button
           className="brand"
@@ -2321,10 +2323,10 @@ export default function App() {
           )}
         </main>
       </div>
-      <footer className="statusbar">
+      <footer className="statusbar" aria-busy={opening}>
         <span>
           <span className={"status-dot " + status} />
-          {progress}
+          {opening ? "Opening project…" : progress}
         </span>
         <span>
           DuckDB {result?.engineVersion || "Wasm"}{" "}
@@ -2346,19 +2348,22 @@ export default function App() {
       <input
         hidden
         ref={openInput}
+        disabled={opening}
         type="file"
         accept=".datacanvas"
         onChange={async (e) => {
           const file = e.target.files?.[0];
           e.target.value = "";
-          if (file)
-            try {
-              await loadBundle(
-                unpackBundle(new Uint8Array(await file.arrayBuffer())),
-              );
-            } catch (e) {
-              setError((e as Error).message);
-            }
+          if (!file) return;
+          setOpening(true);
+          try {
+            const archive = new Uint8Array(await file.arrayBuffer());
+            await loadBundle(unpackBundle(archive));
+          } catch (e) {
+            setError((e as Error).message);
+          } finally {
+            setOpening(false);
+          }
         }}
       />
       {importFile && (
@@ -2409,6 +2414,7 @@ export default function App() {
           onSave={downloadPortable}
           onValidate={()=>run("validate")}
           validation={validation}
+          progress={progress}
           running={status==="running"}
         />
       )}
