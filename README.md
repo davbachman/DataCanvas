@@ -4,6 +4,8 @@ Created by David Bachman with Codex
 
 [Open the app](https://davbachman.github.io/DataCanvas/)
 
+Explore [19 assignments on data cleaning and visualization](Assignments/README.md). Each homework page includes student downloads and a Gradescope autograder for instructors.
+
 To learn more about David see https://pzacad.pitzer.edu/~dbachman/, and subscribe to his AI blog *Entropy Bonus* at https://profbachman.substack.com/.
 
 ## Brief description
@@ -48,4 +50,4 @@ For a first visit, open **File → Example projects**. For your own data, choose
 
 ## License
 
-[MIT](LICENSE). Public example data is CC0. See [third-party notices](docs/THIRD_PARTY.md) for libraries and design precedents.
+[MIT](LICENSE). The app’s built-in example data is CC0. See [assignment data sources](Assignments/README.md#data-sources) and [third-party notices](docs/THIRD_PARTY.md).
