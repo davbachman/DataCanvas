@@ -6,7 +6,7 @@
 
 Choose **File → Save portable project** or press Ctrl/⌘ S. The `.datacanvas` file is a ZIP containing the original source assets and the project definition: import settings, recipes, drafts, expressions, notes, charts, reports, saved SQL queries, and metadata. Open it later with **File → Open project…** and run outputs again; saved caches are not trusted as analysis results.
 
-Browser autosave uses IndexedDB. **File → Recover another draft…** opens saved local drafts. New/Open/example actions preserve the previous draft. Recovery belongs to this browser's storage and is separate from a downloaded backup; clearing site data or losing the browser profile can remove it. Download projects regularly and use them to move work between devices.
+Saving checks that the archive can reopen. If the project contains unfinished operations, check the draft notice before submitting. Browser autosave uses IndexedDB. **File → Recover another draft…** lists up to 12 recent versions per opened copy. Use the time and revision to choose one. Two copies of the same starter project have independent histories. New/Open/example actions preserve the previous draft. Recovery belongs to this browser's storage and is separate from a downloaded backup; clearing site data or losing the browser profile can remove it. Download projects regularly and use them to move work between devices.
 
 Use Undo/Redo for canonical editing changes. Text fields retain normal text-editing behavior. See [keyboard shortcuts](TROUBLESHOOTING.md#keyboard-and-accessibility).
 

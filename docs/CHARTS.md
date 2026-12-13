@@ -22,7 +22,7 @@ Charts compute statistics from the complete recipe output, not the preview. A ch
 | `count` | A category field; counts records in each group |
 | `histogram` | A numeric binned field and positive bin width; counts records in each interval |
 | `box` | Grouping/X and numeric Y; quartiles, median, and whiskers |
-| `heatmap` | X/Y fields and a color field as appropriate, with an explicit statistical transformation when needed |
+| `heatmap` | X and Y identify a cell. Select a color measure and an aggregation such as mean, or count rows per cell. |
 | `rule` | A constant reference value; useful as an additional Cartesian layer |
 | **Pie**, **Donut** | Category and explicit slice values, count, or sum |
 | **Point map** | Numeric longitude and latitude, with optional field encodings |
@@ -56,6 +56,8 @@ Click a mark, slice, point, or matched region to inspect contributing source rec
 **Extract transformation as recipe** is available for supported Cartesian transformations. Use this when the chart's statistical table should become a reusable named table. For maps and pies, create the equivalent summary explicitly in a recipe.
 
 ## Export a figure
+
+Open **Statistical tables** and use **Export statistics CSV** to download a layer’s full statistical table. Compare those values with the marks and inspect contributing records. The record inspector previews up to 100 contributing rows per source.
 
 From **Plot**, use **SVG**, **PNG**, or **Editable spec**. **Specification** displays the resolved chart specification for inspection; the downloadable editable spec preserves the authored chart definition. Save the portable project as well to retain source data and the full analysis.
 

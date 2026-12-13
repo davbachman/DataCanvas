@@ -1,4 +1,4 @@
-import { portableProject } from "../persistence/bundle";
+import { portableProject, packBundle, unpackBundle } from "../persistence/bundle";
 import { previewRename } from "../compiler/rename";
 import { previewRegex, matchColumnNames } from "../compiler/regex";
 import { wasmDB } from "./wasm";
@@ -18,7 +18,8 @@ async function handle({ data }: MessageEvent) {
       result = portableProject(data.bundle, data.allowDrafts);
     } else if (kind === "run") {
       if (!engine) engine = new Engine(await wasmDB(), wasmDB);
-      result = await engine.run(data.bundle, {
+      const bundle = data.validate ? unpackBundle(packBundle(data.bundle)) : data.bundle;
+      result = await engine.run(bundle, {
         ...data.options,
         onProgress: (message) =>
           postMessage({ id, generation, progress: message }),

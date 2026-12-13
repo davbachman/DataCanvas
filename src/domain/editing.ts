@@ -52,7 +52,7 @@ export function duplicateRecipe(recipe: Recipe, recipes: Recipe[]) {
   const visit = (obj:any) => {
     if (!obj || typeof obj !== "object") return;
     for (const [key,v] of Object.entries(obj)) {
-      if (typeof v === "string" && ["columnId","namesId","valuesId","left"].includes(key))
+      if (typeof v === "string" && ["columnId","namesId","valuesId","left","year","month","day","hour","minute"].includes(key))
         obj[key] = remap(v);
       else if (Array.isArray(v) && ["groups","columns","identifiers","order"].includes(key) && v.every(x=>typeof x==="string"))
         obj[key] = v.map(remap);

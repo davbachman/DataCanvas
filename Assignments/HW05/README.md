@@ -57,7 +57,7 @@ Open `concept-check.html` from the extracted folder in your browser. Answer the 
 
 ## Submit to Gradescope · 100 points total
 
-Choose **Run all outputs** and review **File → Assignment submission checklist**. Check the full row counts as well as the preview. The checklist verifies completeness. Gradescope scores the results automatically.
+Choose **File → Run and validate for submission**. Review the checklist and full row counts. A successful check confirms the file can reopen and the outputs compute. Gradescope scores your answers separately.
 
 Upload these files individually to the programming assignment for this homework.
 
@@ -66,4 +66,4 @@ Upload these files individually to the programming assignment for this homework.
 
 ---
 
-[All assignments](../README.md) · [Gradescope setup for instructors](../README.md#for-instructors) · [Download the autograder](https://raw.githubusercontent.com/davbachman/DataCanvas/main/Assignments/HW05/autograder.zip)
+[All assignments](../README.md)

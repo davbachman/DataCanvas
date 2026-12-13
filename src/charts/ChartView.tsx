@@ -217,7 +217,7 @@ export function ChartView({
       mark,
       x2:undefined,
       aggregate: ["bar","heatmap","choropleth"].includes(mark) ? previous.aggregate : undefined,
-      ...(["count","histogram"].includes(mark) ? {y:undefined} : {}),
+      // Keep previous field choices when switching families. chartFields ignores hidden Y.
       ...(isPieMark(mark)
         ? {
             aggregate:

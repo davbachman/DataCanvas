@@ -134,9 +134,11 @@ export async function autosave(bundle:Bundle, session=bundle.project.projectId) 
   await tx.objectStore("settings").put({session},"current");
   await tx.done;
 }
-async function restore(session:string,index:number):Promise<Bundle> {
+async function restore(session:string,version?:{savedAt:number;project:Bundle["project"]}):Promise<Bundle> {
   const db=await databaseV2();
-  const entry=(await db.get("history",session))[index];
+  const versions = await db.get("history",session);
+  const entry = version ? versions?.find((v:typeof version) => v?.savedAt === version.savedAt && v?.project.revision === version.project.revision) : versions?.[0];
+  if (!entry) throw new Error("That recovery version has expired. Reopen the list and choose a more recent version.");
   const assets: Bundle["assets"]={};
   for(const [path,key] of Object.entries(entry.refs) as [string,string][])
     assets[path]=await db.get("assets",key);
@@ -147,7 +149,7 @@ export async function recover() {
   const id=await db.get("settings","current");
   if(!id) return null;
   if(typeof id==="string") return (await db.get("projects",id))?.bundle as Bundle|null;
-  return restore(id.session,0);
+  return restore(id.session);
 }
 export type RecoveryEntry = {title:string; key:string; savedAt:number; revision:number; load:()=>Promise<Bundle>};
 export async function recoveries():Promise<RecoveryEntry[]> {
@@ -158,7 +160,7 @@ export async function recoveries():Promise<RecoveryEntry[]> {
     const versions=await db.get("history",key);
     versions.forEach((v:any,index:number)=>rows.push({
       title:v.project.title, revision:v.project.revision,key:session+":"+index,savedAt:v.savedAt,
-      load:()=>restore(session,index),
+      load:()=>restore(session,v),
     }));
   }
   for(const old of await db.getAll("projects") as Recovery[])

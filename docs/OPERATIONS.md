@@ -9,7 +9,7 @@ Add any operation from the toolbox, configure it in the inspector, run it, and e
 | Operation | Settings and use |
 | --- | --- |
 | **Filter rows** | Build a Boolean expression. Only true rows remain; false and unknown conditions are counted separately. |
-| **Select columns** | Choose keep/drop and explicit columns, or **Select by → Regular expression**. Pattern selection matches current display names on every run and preserves input order. [Pattern examples](REGEX.md). |
+| **Select columns** | Choose keep/drop and explicit columns, or **Select by → Regular expression**. For explicit selection, use the arrows to reorder the retained fields or restore input order. Pattern selection matches current display names on every run and preserves input order. [Pattern examples](REGEX.md). |
 | **Rename column** | Select a column and enter its new display name. Existing references retain the column's stable identity. |
 | **Rank within groups** | Choose ordered keys, missing policy, row_number/rank/dense_rank, and output label. [Worked examples](TEACHING.md#rank-and-select-within-groups). |
 | **First k within groups** | Keep leading positions per group, with an optional minimum valid group size. |

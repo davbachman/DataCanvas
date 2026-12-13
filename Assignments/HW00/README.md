@@ -10,7 +10,7 @@ Build a table from a sequence and see what changes when you summarize across row
 2. Keep the original source files, names, storage types and import settings. You can change analytical roles and add helper recipes.
 3. Use the exact output names below, including capitalization. Keep repeated rows and missing values unless a task says to remove them. Row order matters where a sort is specified.
 
-Use zero-based positions. The first row of `grid` holds values 1 through 10 in `c0` through `c9`. For the concept questions, interpret `P = X × transpose(Y)` as matrix multiplication. Work out the requested entries separately.
+Use zero-based positions. The first row of `grid` holds values 1 through 10 in `c0` through `c9`. For the concept questions, interpret `P = X × transpose(Y)` as matrix multiplication. Work out the requested entries separately. For `s`, start with `grid` so you still have `row_id`. The required `Y` contains only `c0` through `c9`. Recipe tools → Transform multiple columns lets you apply one expression to all ten measurements.
 
 ## Required outputs
 
@@ -97,7 +97,7 @@ Open `concept-check.html` from the extracted folder in your browser. Answer the 
 
 ## Submit to Gradescope · 100 points total
 
-Choose **Run all outputs** and review **File → Assignment submission checklist**. Check the full row counts as well as the preview. The checklist verifies completeness. Gradescope scores the results automatically.
+Choose **File → Run and validate for submission**. Review the checklist and full row counts. A successful check confirms the file can reopen and the outputs compute. Gradescope scores your answers separately.
 
 Upload these files individually to the programming assignment for this homework.
 
@@ -106,4 +106,4 @@ Upload these files individually to the programming assignment for this homework.
 
 ---
 
-[All assignments](../README.md) · [Gradescope setup for instructors](../README.md#for-instructors) · [Download the autograder](https://raw.githubusercontent.com/davbachman/DataCanvas/main/Assignments/HW00/autograder.zip)
+[All assignments](../README.md)

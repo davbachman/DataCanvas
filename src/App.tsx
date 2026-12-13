@@ -240,6 +240,12 @@ export default function App() {
     future.current = [];
     setHistoryVersion((v) => v + 1);
     setValidation("");
+    if (!semantic && status==="running" && submissionDialog) {
+      runSerial.current++;
+      client.current?.cancel();
+      setStatus("stale");
+      setProgress("The project changed. Validate again.");
+    }
     if (semantic) {
       setLineage([]);
       setCheckedCharts({});
@@ -357,6 +363,8 @@ export default function App() {
       );
       setOperationId(next.project.recipes[0]?.operations[0]?.id || "");
       setView("workspace");
+      setPane("Canvas");
+      setInspector("Configure");
       setStatus("stale");
       setProgress("Project opened · awaiting execution");
       schemaCache.current = undefined;
@@ -398,14 +406,13 @@ export default function App() {
     try {
       if(mode==="validate") {
         setProgress("Checking the portable project and recomputing all outputs…");
-        await client.current.request("portable",{bundle:b,allowDrafts:false});
-        if(serial!==runSerial.current) return;
         client.current.cancel();
       }
       const r: RunResult = await client.current.request(
         "run",
         {
           bundle: b,
+          validate: mode === "validate",
           options: {
             ...(mode==="preview" && large ? {previewRows:40} : {}),
             ...(["all","validate"].includes(mode) || (mode==="preview" && !large)
@@ -502,8 +509,9 @@ export default function App() {
   async function downloadPortable() {
     const current=bundleRef.current;
     if(!current) return;
+    const saver = new WorkerClient();
     try {
-      const {bytes,drafts}=await client.current!.request("portable",{bundle:current,allowDrafts:true});
+      const {bytes,drafts}=await saver.request("portable",{bundle:current,allowDrafts:true});
       if (current!==bundleRef.current) throw new Error("Project changed during save. Save the current version again.");
       download(current.project.title+".datacanvas",bytes);
       setSubmissionDialog(undefined);
@@ -511,6 +519,8 @@ export default function App() {
     } catch(e) {
       setSubmissionDialog(undefined);
       setError("Could not save a reopenable project. "+(e as Error).message);
+    } finally {
+      saver.dispose();
     }
   }
   function open(kind: string, id: string) {
@@ -813,9 +823,7 @@ export default function App() {
             }, false)
           }
         />
-        <nav className="menus" onClick={e=>{
-          if((e.target as HTMLElement).closest("button")) (e.target as HTMLElement).closest("details")?.removeAttribute("open");
-        }}>
+        <nav className="menus">
           <details>
             <summary>
               File <ChevronDown size={12} />
@@ -1429,7 +1437,7 @@ export default function App() {
                             </button>
                           ))}
                         </div>
-                        <details className="recipe-tools">
+                        <details className="recipe-tools" onClick={e=>{ if((e.target as HTMLElement).closest("button")) e.currentTarget.open=false; }}>
                         <summary>Recipe tools</summary>
                         <div className="menu-popover">
                           <button onClick={()=>{

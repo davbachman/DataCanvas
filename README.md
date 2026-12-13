@@ -4,7 +4,7 @@ Created by David Bachman with Codex
 
 [Open the app](https://davbachman.github.io/DataCanvas/)
 
-Explore [19 assignments on data cleaning and visualization](Assignments/README.md). Each homework page includes student downloads and a Gradescope autograder for instructors.
+Explore [19 assignments on data cleaning and visualization](Assignments/README.md). Each homework page includes a starter project, instructions, and a blank answer form.
 
 To learn more about David see https://pzacad.pitzer.edu/~dbachman/, and subscribe to his AI blog *Entropy Bonus* at https://profbachman.substack.com/.
 

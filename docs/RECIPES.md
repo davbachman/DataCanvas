@@ -55,6 +55,14 @@ Select a step and choose **Extract prefix as recipe** to move the recipe's prefi
 
 **Dependencies** shows source, recipe, and chart connections. Use it to navigate upstream when a referenced field disappears or an input fails. Cycles are rejected. Joins and appends add dependencies on their other input tables.
 
+## Reuse work and inspect changes
+
+Choose **Recipe tools → Duplicate recipe** to experiment with a copy. The copy starts with the same input. You can also duplicate a chart and change its settings independently.
+
+Use **Recipe tools → Transform multiple columns** to apply one expression to several fields. Pick fields individually or choose **Numeric only**. For example, multiply **Current column** by 100. Choose a suffix for the results or replace the fields and reuse their labels. **Add transformation steps** appends ordinary editable operations. Replacing fields creates new column identities, so check any downstream references.
+
+After a run, select a step to compare row counts, column counts and missing cells. New joins have a 500,000-row output limit. Check key uniqueness before raising the limit. For projects containing a source of at least 5 MiB, automatic previews focus on the selected output and show up to 40 rows. Counts still cover the full input. Toggle **Auto preview** off while making several changes, then use **Run all outputs** to refresh the project.
+
 ---
 
 Previous: [Importing data and datetime values](IMPORTING.md) · [Guide contents](../README.md#instructions-for-use) · Next: [Operation reference](OPERATIONS.md)

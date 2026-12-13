@@ -10,7 +10,7 @@ Which flights left on a different date than scheduled? Add signed delays to loca
 2. Keep the original source files, names, storage types and import settings. You can change analytical roles and add helper recipes.
 3. Use the exact output names below, including capitalization. Keep repeated rows and missing values unless a task says to remove them. Row order matters where a sort is specified.
 
-Keep a helper recipe with all the flight columns and both timestamps. Branch from it before narrowing each result to the requested columns. Use local wall-clock arithmetic for this exercise. To measure elapsed time across a daylight-saving transition, you would first convert to UTC.
+Keep a helper recipe with all the flight columns and both timestamps. Branch from it before narrowing each result to the requested columns. Use local wall-clock arithmetic for this exercise. To measure elapsed time across a daylight-saving transition, you would first convert to UTC. Add a separate Date & time step for each timestamp or extracted field. Give each result its own name. Duplicate operation is useful for repeating the same calculation on a different input.
 
 ## Required outputs
 
@@ -74,7 +74,7 @@ Open `concept-check.html` from the extracted folder in your browser. Answer the 
 
 ## Submit to Gradescope · 100 points total
 
-Choose **Run all outputs** and review **File → Assignment submission checklist**. Check the full row counts as well as the preview. The checklist verifies completeness. Gradescope scores the results automatically.
+Choose **File → Run and validate for submission**. Review the checklist and full row counts. A successful check confirms the file can reopen and the outputs compute. Gradescope scores your answers separately.
 
 Upload these files individually to the programming assignment for this homework.
 
@@ -83,4 +83,4 @@ Upload these files individually to the programming assignment for this homework.
 
 ---
 
-[All assignments](../README.md) · [Gradescope setup for instructors](../README.md#for-instructors) · [Download the autograder](https://raw.githubusercontent.com/davbachman/DataCanvas/main/Assignments/HW12/autograder.zip)
+[All assignments](../README.md)

@@ -10,7 +10,7 @@ Connect flights to aircraft, weather, airports and airlines. Check which joins k
 2. Keep the original source files, names, storage types and import settings. You can change analytical roles and add helper recipes.
 3. Use the exact output names below, including capitalization. Keep repeated rows and missing values unless a task says to remove them. Row order matters where a sort is specified.
 
-Check the number of rows before and after joining. Weather observations are identified by both airport and hour. Missing seat counts represent unknown capacity.
+Check the number of rows before and after joining. Weather observations are identified by both airport and hour. Missing seat counts represent unknown capacity. The full table contains 336,776 flights. Check the join keys and the projected size first. Use 500,000 for **Maximum projected rows** on full-flight joins. A much larger result can indicate duplicate lookup keys.
 
 ## Required outputs
 
@@ -73,7 +73,7 @@ Open `concept-check.html` from the extracted folder in your browser. Answer the 
 
 ## Submit to Gradescope · 100 points total
 
-Choose **Run all outputs** and review **File → Assignment submission checklist**. Check the full row counts as well as the preview. The checklist verifies completeness. Gradescope scores the results automatically.
+Choose **File → Run and validate for submission**. Review the checklist and full row counts. A successful check confirms the file can reopen and the outputs compute. Gradescope scores your answers separately.
 
 Upload these files individually to the programming assignment for this homework.
 
@@ -82,4 +82,4 @@ Upload these files individually to the programming assignment for this homework.
 
 ---
 
-[All assignments](../README.md) · [Gradescope setup for instructors](../README.md#for-instructors) · [Download the autograder](https://raw.githubusercontent.com/davbachman/DataCanvas/main/Assignments/HW06/autograder.zip)
+[All assignments](../README.md)

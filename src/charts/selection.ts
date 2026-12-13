@@ -42,7 +42,7 @@ export function markPredicate(
   )
     terms.push(equal(layer.y, row[layer.y]));
   for (const id of special ? (layer.mark === "map_points" ? groups : []) : groups)
-    if (id !== layer.x && id !== layer.y && row[id] !== undefined) terms.push(equal(id, row[id]));
+    if (id !== layer.x && row[id] !== undefined) terms.push(equal(id, row[id]));
   return and(terms);
 }
 export function brushPredicate(
