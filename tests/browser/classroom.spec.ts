@@ -19,7 +19,8 @@ test("heatmap cells use the measure and expose a complete statistical CSV",async
   });
   await page.getByRole("button",{name:/Daily heat/}).click();
   await expect(page.locator(".statusbar")).toContainText("Ready");
-  const cells=page.locator(".plot .mark-rect path");
+  // Vega also draws a rectangle for the color legend. Only count data marks.
+  const cells=page.locator(".plot .mark-rect.role-mark > path");
   await expect(cells).toHaveCount(9);
   expect(await cells.evaluateAll(list=>new Set(list.map(cell=>cell.getAttribute("fill"))).size)).toBeGreaterThan(3);
   await page.getByRole("button",{name:"Statistical tables",exact:true}).click();
