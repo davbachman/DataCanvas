@@ -120,12 +120,13 @@ export const registry = {
     category: "Choose",
     color: "#387f9a",
     description:
-      "Keep or drop columns by explicit selection or an RE2 pattern on their display names, preserving column identities and input order.",
+      "Keep or drop columns by explicit selection or an RE2 pattern on their display names, preserving column identities. Explicit selections can be reordered.",
     schema: z
       .object({
         columns: cols,
         mode: z.enum(["keep", "drop"]),
         selection: z.enum(["explicit", "regex"]).optional(),
+        order: cols.optional(),
         pattern: str.max(4096).optional(),
         ignoreCase: z.boolean().optional(),
       })
@@ -689,7 +690,7 @@ export function newOperation(
       relationship: "many-to-one",
       rightColumns: [],
       aliases: {},
-      maxRows: 250000,
+      maxRows: 500000,
     },
     append: { inputs: [{ kind: "source", id: sourceId }], union: false },
     summarize: {

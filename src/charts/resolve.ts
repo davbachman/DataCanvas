@@ -1,3 +1,5 @@
+import { chartFields } from "./semantics";
+import { expression } from "../compiler/expressions";
 import { normalizeColor } from "../domain/colors";
 import { uncertaintyStats } from "./uncertainty";
 import { chartStyleSchema } from "../domain/chartStyle";
@@ -115,20 +117,9 @@ async function resolveUnstyledChart(
     }
     if (!layer.x) throw new CanvasError("VALIDATION", "Choose an x field.");
     requireColumn(input.columns, layer.x);
-    const x = q(layer.x),
-      y =
-        layer.y &&
-        [
-          "scatter",
-          "line",
-          "bar",
-          "box",
-          "heatmap",
-          "errorbar",
-          "errorband",
-        ].includes(layer.mark)
-          ? q(requireColumn(input.columns, layer.y).id)
-          : "";
+    const fields = chartFields(chart, layer);
+    const x = q(layer.x);
+    const y = fields.y ? q(requireColumn(input.columns, fields.y).id) : "";
     if (
       [
         "scatter",
@@ -145,35 +136,13 @@ async function resolveUnstyledChart(
         "VALIDATION",
         `Choose a y field for ${layer.mark}.`,
       );
-    const dimensions = [
-      chart.facetRow,
-      chart.facetColumn,
-      layer.color,
-      layer.detail,
-      layer.size,
-      layer.shape,
-      layer.strokeDashField,
-      ...(["count", "box", "bar", "heatmap", "errorbar", "errorband"].includes(
-        layer.mark,
-      )
-        ? [layer.x]
-        : []),
-      ...(layer.mark === "heatmap" ? [layer.y] : []),
-    ].filter((v): v is string => !!v);
-    const group = [...new Set(dimensions)];
-    group.forEach((id) => requireColumn(input.columns, id));
-    const required = [
-      layer.x,
-      ...(y && layer.mark !== "line" && !uncertainty ? [layer.y!] : []),
-      ...(chart.scales.xLog ? [layer.x] : []),
-    ];
-    const valid = [...new Set(required)]
-      .map((id) => `${q(id)} IS NOT NULL`)
-      .concat(
-        chart.scales.xLog ? [`${x}>0`] : [],
-        chart.scales.yLog && y ? [`${y}>0`] : [],
-      )
-      .join(" AND ");
+    const group = fields.groups;
+    group.forEach(id => requireColumn(input.columns, id));
+    const valid = fields.predicates.map(e => expression(e,input.columns)).join(" AND ");
+    if (layer.mark === "heatmap" && layer.aggregate && layer.aggregate !== "count") {
+      if (!layer.color || !["integer","decimal"].includes(requireColumn(input.columns,layer.color).type))
+        throw new CanvasError("VALIDATION","Choose a numeric Color field to summarize within each X and Y cell.");
+    }
     const count = Number(
       (
         await engine.db.query(
@@ -194,7 +163,7 @@ async function resolveUnstyledChart(
     const lineage = `md5(CAST(list("__rid" ORDER BY "__rid") AS VARCHAR)) AS "__rid", flatten(list("__lineage")) AS "__lineage"`;
     let encoding: Record<string, any> = {
       x: field(layer.x),
-      ...(layer.y ? { y: field(layer.y, "y") } : {}),
+      ...(fields.y ? { y: field(fields.y, "y") } : {}),
     };
     if (
       layer.mark === "count" ||
@@ -233,13 +202,14 @@ async function resolveUnstyledChart(
         );
       } else {
         const fn = layer.mark === "count" ? "count" : layer.aggregate!;
-        sql = `SELECT ${gs.length ? gs + ", " : ""}${aggregate(fn, y || "*")} AS ${q(statsId)},${lineage} FROM ${q(input.name)} WHERE ${valid}${gs.length ? ` GROUP BY ${gs}` : ""}`;
+        const measure = fn === "count" ? undefined : requireColumn(input.columns,fields.measure!);
+        sql = `SELECT ${gs.length ? gs + ", " : ""}${aggregate(fn, measure ? q(measure.id) : "*")} AS ${q(statsId)},${lineage} FROM ${q(input.name)} WHERE ${valid}${gs.length ? ` GROUP BY ${gs}` : ""}`;
         columns = [
           ...group.map((id) => requireColumn(input.columns, id)),
           column(
             fn === "count"
               ? "Count"
-              : `${fn} of ${requireColumn(input.columns, layer.y!).name}`,
+              : `${fn} of ${measure!.name}`,
             fn === "count" ? "integer" : "decimal",
             statsId,
           ),
@@ -252,7 +222,7 @@ async function resolveUnstyledChart(
                 color: {
                   field: statsId,
                   type: "quantitative",
-                  title: layer.aggregate,
+                  title: columns.at(-1)!.name,
                 },
               }
             : {
@@ -347,6 +317,17 @@ async function resolveUnstyledChart(
         ...field(layer.strokeDashField),
         type: "nominal",
       };
+    if (layer.mark === "heatmap") {
+      // Cells are discrete coordinates, even for numeric month/day fields.
+      for (const axis of ["x","y"]) {
+        if (encoding[axis].type === "quantitative") encoding[axis].type = "ordinal";
+        delete encoding[axis].scale;
+      }
+      if (!layer.aggregate && layer.color) encoding.color = field(layer.color, "color");
+      notes.push(layer.aggregate === "count" ? "Count per X and Y cell." :
+        layer.aggregate ? "Color summarizes nonmissing measurements within each X and Y cell." :
+        "Use one row per X and Y cell. Choose a Color field to encode its value.");
+    }
     if (!encoding.color)
       encoding.color = { value: layer.constantColor || "#277c6c" };
     if (layer.x2) {
@@ -411,7 +392,7 @@ async function resolveUnstyledChart(
         value: (layer.opacity ?? 1) * 0.2,
       };
     if (canOrient(layer.mark)) {
-      if (layer.stack !== undefined) {
+      if (layer.stack !== undefined) { // Stacking follows the value axis.
         if (layer.stack !== "none" && !layer.color)
           throw new CanvasError(
             "VALIDATION",

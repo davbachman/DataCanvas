@@ -2439,3 +2439,64 @@ details > summary {
   border: 1px solid #888;
   flex-shrink: 0;
 }
+
+/* Keep assignment actions available alongside the lesson. */
+.assignment-progress {
+  flex: none;
+  margin: 0 10px 12px;
+  padding: 10px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--surface);
+  font-size: 12px;
+}
+.assignment-progress summary,.recipe-tools summary,.column-order summary {
+  cursor: pointer;
+  color: var(--accent);
+  font-weight: 600;
+  font-size: 12px;
+}
+.assignment-progress progress { width: 100%; height: 6px; accent-color: var(--accent); margin: 8px 0; }
+.assignment-progress div { overflow: auto; max-height: 130px; margin-bottom: 6px; }
+.assignment-progress button { width: 100%; font-size: 11px; }
+.assignment-progress div button { border: 0; justify-content: space-between; padding: 6px 0; }
+.assignment-progress button:disabled { opacity: 1; color: var(--warning); }
+.assignment-progress button span { text-overflow: ellipsis; overflow: hidden; }
+.assignment-progress > small { display: block; padding-top: 6px; }
+.assignment-progress + .project-tree { max-height: 28%; }
+.step-changes { margin: 10px 0; padding: 10px 12px; border-radius: 6px; background: var(--soft); font-size: 11px; line-height: 1.75; }
+.step-changes div,.column-order div,.output-actions { display:flex; gap:6px; justify-content:space-between; align-items:center; flex-wrap:wrap; }
+.step-changes strong { font-variant-numeric:tabular-nums; font-weight:600; }
+.column-order { margin: 12px 0; }
+.column-order div { margin: 6px 0; font-size: 12px; }
+.column-order span { overflow-wrap:anywhere; flex:1; }
+.column-order div button { padding: 4px 8px; }
+.recipe-tools { position:relative; }
+.recipe-tools .menu-popover { left:auto; right:0; width:214px; }
+.output-actions { margin:0 0 10px; }
+.output-actions button { font-size:11px; padding:6px; }
+.help-modal .toolbar,.canvas-toolbar { display:flex; flex-wrap:wrap; gap:6px; align-items:center; }
+.bulk .multi { max-height:170px; overflow:auto; }
+.bulk .toolbar { margin: 12px 0; }
+.menu-popover { overflow:auto; max-height:calc(100dvh - 82px); }
+@media(max-width:900px) {
+  .topbar { gap:10px; padding:0 10px; }
+  .menus,.top-actions .run-all { display:flex; }
+  .menus .menu-popover { position:fixed; top:55px; left:10px; width:min(300px,95vw); }
+  .workspace-tabs,.bottom-tabs { overflow-x:auto; }
+  .workspace-tabs button,.bottom-tabs button { flex-shrink:0; }
+  .brand .beta-label {display:none;}
+  .recipe-tools .menu-popover { position:fixed; top:150px; left:10px; right:auto; max-height:calc(100dvh - 160px); }
+}
+@media(max-width:640px) {
+  .topbar { height:auto; padding:8px; gap:8px; flex-wrap:wrap; }
+  .topbar .brand > span:not(.brand-mark) {display:none;}
+  .topbar .project-title {width:65px; min-width:45px;}
+  .top-actions {margin-left:auto;}
+  .menus {gap:8px;}
+  .menu-popover button {white-space:normal;}
+  .modal .toolbar button {white-space:normal;}
+  .canvas-toolbar {height:auto; padding:6px; }
+  .checklist-row {flex-wrap:wrap;}
+  .checklist-row input {flex-basis:45%;}
+}

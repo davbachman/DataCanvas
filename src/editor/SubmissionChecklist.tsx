@@ -3,6 +3,7 @@ import type { Project } from "../domain/model";
 import type { RunResult } from "../engine/core";
 import {
   checkSubmission,
+  completeRecipe,
   type SubmissionReport,
   type SubmissionSettings,
 } from "../domain/submission";
@@ -14,7 +15,7 @@ export function SubmissionChecklist({
   onChange,
   onClose,
   onSave,
-  saving,
+  saving, onValidate, running, validation,
 }: {
   project: Project;
   result?: RunResult;
@@ -23,6 +24,9 @@ export function SubmissionChecklist({
   onClose: () => void;
   onSave: () => void;
   saving: boolean;
+  onValidate:()=>void;
+  running:boolean;
+  validation:string;
 }) {
   const settings = project.submission || { enabled: false, required: [] };
   const [report, setReport] = useState<SubmissionReport>(),
@@ -42,6 +46,7 @@ export function SubmissionChecklist({
             (r) => r.kind === "chart" && r.name === c.name,
           ),
         )) {
+          if (!completeRecipe(project,checked,chart.inputRecipeId)) continue;
           try {
             checked.charts!.push(await client.request("chart", { chart }));
           } catch (e) {
@@ -154,18 +159,18 @@ export function SubmissionChecklist({
           )}
         </div>
         <p>
-          Run all outputs after editing recipe steps. This dialog computes
-          required charts from the current recipe results. Incomplete work can
-          always be saved and finished later. Recovery drafts are saved
-          independently.
+          Validate to test reopening and recompute every output. Unfinished steps are saved as drafts.
+          The checklist checks completeness only. Recovery versions are stored on this device.
         </p>
+        {validation && <p role="status" className={validation.startsWith("Verified")?"success-box":"warning-box"}>{validation}</p>}
         <div className="toolbar">
+          <button onClick={onValidate} disabled={running}>{running?"Running…":"Run and validate for submission"}</button>
           <button onClick={() => setRetry((v) => v + 1)} disabled={busy}>
             Check again
           </button>
           <button onClick={onClose}>Close</button>
           {saving && (
-            <button className="primary" disabled={busy} onClick={onSave}>
+            <button className="primary" disabled={busy || running} onClick={onSave}>
               {report?.ready ? "Save portable project" : "Save project anyway"}
             </button>
           )}

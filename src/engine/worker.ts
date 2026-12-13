@@ -1,3 +1,4 @@
+import { portableProject } from "../persistence/bundle";
 import { previewRename } from "../compiler/rename";
 import { previewRegex, matchColumnNames } from "../compiler/regex";
 import { wasmDB } from "./wasm";
@@ -13,7 +14,9 @@ async function handle({ data }: MessageEvent) {
   const { id, generation, kind } = data;
   try {
     let result: any;
-    if (kind === "run") {
+    if (kind === "portable") {
+      result = portableProject(data.bundle, data.allowDrafts);
+    } else if (kind === "run") {
       if (!engine) engine = new Engine(await wasmDB(), wasmDB);
       result = await engine.run(data.bundle, {
         ...data.options,
@@ -30,6 +33,19 @@ async function handle({ data }: MessageEvent) {
       if (!engine) engine = new Engine(await wasmDB(), wasmDB);
       result = await matchColumnNames(engine.db, data.columns, data.params);
     } else if (!engine) throw new Error("Run a recipe first");
+    else if (kind === "contributors") {
+      const groups = new Map<string,{count:number;rows:{index:number;values:(string|null)[]}[]}>();
+      for (const id of new Set<string>(data.ids)) {
+        const split=id.lastIndexOf(":"), source=id.slice(0,split), index=Number(id.slice(split+1));
+        const cached=engine.sourceCache.get(source);
+        if (!cached || !cached.data.rows[index-1]) continue;
+        if(!groups.has(source)) groups.set(source,{count:0, rows:[]});
+        const group=groups.get(source)!;
+        group.count++;
+        if(group.rows.length<100) group.rows.push({index,values:cached.data.rows[index-1]});
+      }
+      result = Array.from(groups,([id,group])=>({id,...group}));
+    }
     else if (kind === "chart") result = await resolveChart(engine, data.chart);
     else if (kind === "distribution")
       result = await engine.distribution(data.tableId, data.columnId);

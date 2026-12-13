@@ -1,3 +1,4 @@
+import { ColumnOrder } from "./ColumnTools";
 import { RenamePreview } from "./RenamePreview";
 import { TIMEZONE_NAMES, TIMEZONE_VERSION } from "../compiler/datetime";
 import { ColumnRegexPreview } from "./ColumnRegexPreview";
@@ -149,6 +150,7 @@ export function RefSelect({
       label={label}
       value={value ? `${value.kind}:${value.id}` : ""}
       onChange={(v) => {
+        if (!v) return;
         const [kind, id] = v.split(":");
         onChange({ kind: kind as Ref["kind"], id });
       }}
@@ -644,7 +646,11 @@ export function Configure({
               />
             </>
           ) : (
-            multi("columns", "Columns")
+            <>
+              {multi("columns", "Columns")}
+              <ColumnOrder columns={columns.filter(c=>p.mode==="keep" ? p.columns.includes(c.id) : !p.columns.includes(c.id))}
+                order={p.order || []} onChange={order=>set("order",order)}/>
+            </>
           )}
         </>
       )}

@@ -1,6 +1,6 @@
 import { normalizeColor } from "./colors";
 import { chartStyleSchema } from "./chartStyle";
-import type { Project } from "./model";
+import { dependencies, type Project } from "./model";
 import type { RunResult } from "../engine/core";
 import { validateOperation } from "./operations";
 export interface SubmissionSettings {
@@ -13,6 +13,32 @@ export interface SubmissionReport {
   issues: { code: string; message: string; id?: string }[];
   checkedOutputs: number;
 }
+export function completeRecipe(project: Project, result: RunResult | undefined, id: string, path = new Set<string>()): boolean {
+  const recipe = project.recipes.find(r => r.id === id);
+  if (!recipe || !result || result.revision !== project.revision || !result.tables[id] || path.has(id)) return false;
+  const steps = result.steps[id] ?? [];
+  if (recipe.operations.length !== steps.length || !recipe.operations.every((op,i) =>
+    steps[i].operationId === op.id && steps[i].after && !steps[i].error)) return false;
+  path.add(id);
+  const valid = dependencies(recipe).every(ref => ref.kind === "source"
+    ? !!result.tables[ref.id] : completeRecipe(project,result,ref.id,path));
+  path.delete(id);
+  return valid;
+}
+
+export function sameChart(chart: Project["charts"][number], computed: any) {
+  if (computed.id !== chart.id) return false;
+  try {
+    const normalize = (c: typeof chart) => JSON.stringify({
+      ...c,
+      style: c.style ? chartStyleSchema.parse(c.style) : undefined,
+      layers: c.layers.map(l => ({...l, constantColor:l.constantColor ? normalizeColor(l.constantColor) : undefined})),
+    }, (_key,value) => value && typeof value === "object" && !Array.isArray(value)
+      ? Object.fromEntries(Object.keys(value).sort().map(k=>[k,value[k]])) : value);
+    return normalize(chart) === normalize(computed.authored);
+  } catch { return false; }
+}
+
 /** Structural and computation checks only. No grading, answers, or expected data values. */
 export function checkSubmission(
   project: Project,
@@ -50,29 +76,10 @@ export function checkSubmission(
         `Multiple ${kind} outputs are named “${name}”; give each required output a unique name.`,
       );
     for (const output of outputs) {
-      const complete =
-        kind === "recipe"
-          ? fresh?.tables[output.id] &&
-            (fresh.steps[output.id]?.length || 0) ===
-              (output as Project["recipes"][number]).operations.length &&
-            (fresh.steps[output.id] || []).every((s) => !!s.after && !s.error)
-          : fresh?.charts?.some(
-              (c: any) =>
-                c.id === output.id &&
-                JSON.stringify(c.authored) ===
-                  JSON.stringify({
-                    ...output,
-                    style: (output as any).style
-                      ? chartStyleSchema.parse((output as any).style)
-                      : undefined,
-                    layers: (output as any).layers.map((l: any) => ({
-                      ...l,
-                      constantColor: l.constantColor
-                        ? normalizeColor(l.constantColor)
-                        : undefined,
-                    })),
-                  }),
-            );
+      const complete = "inputRecipeId" in output
+        ? completeRecipe(project, fresh, output.inputRecipeId) &&
+          fresh?.charts?.some(c => sameChart(output,c))
+        : completeRecipe(project, fresh, output.id);
       // Chart comparison uses normalized saved values too; callers resolve the current chart before checking.
       if (!complete)
         add(
@@ -89,6 +96,8 @@ export function checkSubmission(
       } catch (e) {
         add("INCOMPLETE_STEP", `${r.name}: ${(e as Error).message}`, op.id);
       }
+  for (const d of fresh?.diagnostics || [])
+    if (d.severity === "required") add("FAILED_CHECK",d.message,d.operationId);
   for (const error of fresh?.errors || [])
     add(
       "FAILED_COMPUTATION",

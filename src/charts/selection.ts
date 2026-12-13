@@ -7,6 +7,7 @@ import {
   binary,
   type Value,
 } from "../domain/model";
+import { chartFields } from "./semantics";
 import { plainValue, type TableResult } from "../engine/core";
 export const and = (parts: Expr[]): Expr =>
   parts.reduce((a, b) => binary("and", a, b), lit(true));
@@ -21,13 +22,9 @@ export function markPredicate(
     value === null
       ? { kind: "unary" as const, op: "is_missing", arg: col(id) }
       : binary("=", col(id), lit(value));
-  const groups = [
-    ...(["choropleth", "pie", "donut"].includes(layer.mark)
-      ? []
-      : [layer.color, layer.detail]),
-    chart.facetRow,
-    chart.facetColumn,
-  ].filter((x): x is string => !!x);
+  const special = ["choropleth","pie","donut","map_points"].includes(layer.mark);
+  const {groups,predicates} = chartFields(chart,layer);
+  if (!special) terms.push(...predicates);
   if (layer.mark === "histogram" && layer.x) {
     const lo = row[layer.id + "_bin"],
       hi = row[layer.id + "_end"];
@@ -39,13 +36,13 @@ export function markPredicate(
     terms.push(equal(layer.x, row[layer.x]));
   if (
     ["scatter", "line", "bar", "heatmap", "map_points"].includes(layer.mark) &&
-    (layer.mark === "map_points" || !layer.aggregate) &&
+    (layer.mark !== "bar" || !layer.aggregate) &&
     layer.y &&
     row[layer.y] !== undefined
   )
     terms.push(equal(layer.y, row[layer.y]));
-  for (const id of groups)
-    if (row[id] !== undefined) terms.push(equal(id, row[id]));
+  for (const id of special ? (layer.mark === "map_points" ? groups : []) : groups)
+    if (id !== layer.x && id !== layer.y && row[id] !== undefined) terms.push(equal(id, row[id]));
   return and(terms);
 }
 export function brushPredicate(
@@ -79,7 +76,10 @@ export function brushedContributors(
           !Array.isArray(range) ||
           !(key in r) ||
           (() => {
-            const v = plainValue(r[key]);
+            const value = r[key];
+            const v = value && typeof value === "object" && ["date","timestamp"].includes(value.type)
+              ? Date.parse(value.value.replace(" ","T") + (value.type === "timestamp" && !/Z$|[+-]\d\d:\d\d$/.test(value.value) ? "Z" : ""))
+              : plainValue(value);
             return v !== null && v >= range[0] && v <= range[1];
           })(),
       )

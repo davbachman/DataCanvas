@@ -1,4 +1,6 @@
-import { useState } from "react";
+import { completeRecipe } from "../domain/submission";
+import type { RunResult } from "../engine/core";
+import { useEffect, useRef, useState } from "react";
 import { Play, Plus } from "lucide-react";
 import type { Project, Query } from "../domain/model";
 import { uid } from "../domain/model";
@@ -6,11 +8,12 @@ import { displayValue } from "../engine/core";
 import { WorkerClient } from "../engine/client";
 import { Select, Text } from "./Configure";
 export function QueryView({
-  project,
+  project, resultState,
   client,
   onChange,
 }: {
   project: Project;
+  resultState?:RunResult;
   client: WorkerClient;
   onChange: (queries: Query[]) => void;
 }) {
@@ -22,6 +25,14 @@ export function QueryView({
     [tolerance, setTolerance] = useState(1e-9),
     [ordered, setOrdered] = useState(false);
   const query = project.queries.find((q) => q.id === id) || project.queries[0];
+  const serial = useRef(0);
+  const signature=JSON.stringify([query,compare,tolerance,ordered]);
+  useEffect(()=>{
+    serial.current++;
+    setResult(undefined);
+    setError("");
+    setBusy(false);
+  },[signature,resultState]);
   const set = (patch: Partial<Query>) => {
     if (query)
       onChange(
@@ -79,7 +90,11 @@ export function QueryView({
               onChange={(name) => set({ name })}
             />
           </div>
-          <div className="query-bindings">
+          <button className="danger-text" onClick={()=>{
+          onChange(project.queries.filter(q=>q.id!==query.id));
+          setId("");
+        }}>Delete query</button>
+        <div className="query-bindings">
             {Object.entries(query.tableBindings).map(([name, id]) => (
               <Select
                 key={name}
@@ -100,7 +115,7 @@ export function QueryView({
                   tableBindings: {
                     ...query.tableBindings,
                     ["table_" + (Object.keys(query.tableBindings).length + 1)]:
-                      project.recipes[0]?.id,
+                      project.recipes[0]?.id || project.sources[0]?.id,
                   },
                 })
               }
@@ -143,22 +158,23 @@ export function QueryView({
               className="primary"
               disabled={busy}
               onClick={async () => {
+                const request=++serial.current;
                 setBusy(true);
                 setResult(undefined);
                 try {
-                  setResult(
-                    await client.request("query", {
-                      query,
-                      compareId: compare || undefined,
-                      tolerance,
-                      ordered,
-                    }),
-                  );
+                  for(const id of [...Object.values(query.tableBindings),compare].filter(Boolean)){
+                    if(!resultState?.tables[id] || (project.recipes.some(r=>r.id===id) && !completeRecipe(project,resultState,id)))
+                      throw new Error("Run the current tables before querying them.");
+                  }
+                  if(!Number.isFinite(tolerance) || tolerance<0) throw new Error("Use a nonnegative tolerance.");
+                  const next = await client.request("query",{query,compareId:compare || undefined,tolerance,ordered});
+                  if(request!==serial.current) return;
+                  setResult(next);
                   setError("");
                 } catch (e) {
-                  setError((e as Error).message);
+                  if(request===serial.current) setError((e as Error).message);
                 } finally {
-                  setBusy(false);
+                  if(request===serial.current) setBusy(false);
                 }
               }}
             >

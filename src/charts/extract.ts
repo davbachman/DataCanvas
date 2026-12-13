@@ -9,6 +9,7 @@ import {
   binary,
   CanvasError,
 } from "../domain/model";
+import { chartFields } from "./semantics";
 import { and } from "./selection";
 export function extractChartTransformation(chart: Chart): {
   recipe: Recipe;
@@ -31,15 +32,9 @@ export function extractChartTransformation(chart: Chart): {
     );
   const recipeId = uid("recipe"),
     operations: Operation[] = [];
-  const required = [layer.x, ...(layer.y ? [layer.y] : [])];
-  const predicates: Expr[] = required.map((id) => ({
-    kind: "unary",
-    op: "not_missing",
-    arg: col(id),
-  }));
-  if (chart.scales.xLog) predicates.push(binary(">", col(layer.x), lit(0)));
-  if (chart.scales.yLog && layer.y)
-    predicates.push(binary(">", col(layer.y), lit(0)));
+  const {groups:dimensions,predicates,measure} = chartFields(chart,layer);
+  if (layer.mark === "heatmap" && layer.aggregate !== "count" && !measure)
+    throw new CanvasError("VALIDATION","Choose a Color field to summarize.");
   operations.push({
     id: uid("op"),
     kind: "filter",
@@ -48,13 +43,6 @@ export function extractChartTransformation(chart: Chart): {
     note: "Makes the chart’s omitted-encoding policy explicit.",
   });
   let x = layer.x;
-  const dimensions = [
-    layer.color,
-    layer.detail,
-    chart.facetRow,
-    chart.facetColumn,
-    ...(layer.mark === "heatmap" ? [layer.y] : []),
-  ].filter((v): v is string => !!v);
   if (layer.mark === "histogram") {
     x = uid("c");
     operations.push({
@@ -89,7 +77,7 @@ export function extractChartTransformation(chart: Chart): {
           fn: ["count", "histogram"].includes(layer.mark)
             ? "count"
             : layer.aggregate,
-          columnId: layer.y,
+          columnId: measure,
         },
       ],
     },
@@ -128,6 +116,7 @@ export function extractChartTransformation(chart: Chart): {
           y: layer.mark === "heatmap" ? layer.y : statistic,
           color: layer.mark === "heatmap" ? statistic : layer.color,
           aggregate: undefined,
+          tooltip: undefined,
         },
       ],
     },

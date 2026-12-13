@@ -230,9 +230,10 @@ export function ImportDialog({
                               label: x.name,
                             })),
                           ]}
-                          onChange={(v) =>
-                            setMapping({ ...mapping, [c.name]: v })
-                          }
+                          onChange={(v) => {
+                              setMapping({ ...mapping, [c.name]: v });
+                              setError("");
+                            }}
                         />
                       )}
                     </div>

@@ -164,7 +164,7 @@ export async function createSource(
           const numeric =
             values.length &&
             values.every((v) => /^-?(?:0|[1-9]\d*)(?:\.\d+)?$/.test(v!)) &&
-            !/id|code|zip|postal/i.test(h);
+            !/(?:^|[ _-])(?:id|code|zip|postal)(?:$|[ _-])|^(?:zipcode|postcode|postalcode)$/i.test(h.replace(/([a-z])([A-Z])/g, "$1_$2"));
           return column(h, numeric ? "decimal" : "text");
         }),
       rowMeaning: "",

@@ -1,3 +1,4 @@
+import { completeRecipe } from "../domain/submission";
 import { exportSVG } from "../charts/imageExport";
 import { useEffect, useState } from "react";
 import { ArrowDown, ArrowUp, Trash2, Download, Plus } from "lucide-react";
@@ -34,7 +35,7 @@ export function Report({
   useEffect(() => {
     let active = true;
     setCharts({});
-    for (const c of project.charts)
+    for (const c of project.charts.filter(c=>completeRecipe(project,result,c.inputRecipeId)))
       client
         .request("chart", { chart: c })
         .then(
@@ -83,7 +84,7 @@ export function Report({
         }
         if (item.kind === "table") {
           const t = result?.tables[item.refId!];
-          if (!t)
+          if (!t || (project.recipes.some(r=>r.id===item.refId) && !completeRecipe(project,result,item.refId!)))
             throw new Error(
               "A linked table has no current result. Run all before exporting.",
             );

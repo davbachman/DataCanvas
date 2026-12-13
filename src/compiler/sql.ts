@@ -52,6 +52,12 @@ export interface Compiled {
   reviewMeaning: boolean;
 }
 const hidden = '"__rid", "__lineage"';
+function aggregateColumn(fn: string, name: string, id: string, source?: Column): Column {
+  if (source && ["error","min","max"].includes(fn)) return {...source,id,name};
+  return column(name, ["count","count_valid","count_missing","distinct"].includes(fn)
+    ? "integer" : "decimal", id);
+}
+
 export async function compileOperation(
   o: Operation,
   input: Relation,
@@ -128,6 +134,10 @@ export async function compileOperation(
         reviewMeaning = true;
       }
       ordered = true;
+      const countGroups = (input:string) => n(`SELECT count(*) FROM (SELECT DISTINCT ${groups.join(",") || "1"} FROM ${input})`);
+      const initialGroups=await countGroups(from);
+      const finalGroups=o.kind==="rank" ? initialGroups : await countGroups("("+sql+") ranked_groups");
+      diagnostics.push({severity:"info",message:"Groups retained "+initialGroups.toLocaleString()+" → "+finalGroups.toLocaleString()});
       diagnostics.push({
         severity: "info",
         message: `${p.method}: ${p.method === "row_number" ? "ties break by stable source-row identity" : "ties share a rank; stable row identity only orders their display"}. Missing ordering values: ${p.missing}. ${o.kind === "topk" ? (p.requireFull ? `Require at least ${p.k} observations with all ordering values present.` : "Smaller groups are kept.") : "Excluded missing values receive a missing rank."}`,
@@ -207,6 +217,10 @@ export async function compileOperation(
       columns = cols.filter((x) =>
         p.mode === "keep" ? selected.includes(x.id) : !selected.includes(x.id),
       );
+      if (p.order && p.selection !== "regex") {
+        const position = new Map<string,number>(p.order.map((id:string,i:number)=>[id,i]));
+        columns.sort((a,b)=>(position.get(a.id) ?? Infinity) - (position.get(b.id) ?? Infinity));
+      }
       sql = `SELECT ${[...columns.map((x) => q(x.id)), hidden].join(", ")} FROM ${from}`;
       break;
     }
@@ -442,7 +456,9 @@ export async function compileOperation(
       checkName(p.name);
       const e = ex(p.expression, cols),
         type = expressionType(p.expression, cols);
-      columns.push(column(p.name, type, p.columnId));
+      columns.push(p.expression.kind === "column"
+        ? {...requireColumn(cols,p.expression.columnId),name:p.name,id:p.columnId}
+        : column(p.name, type, p.columnId));
       sql = `SELECT *, ${e} AS ${q(p.columnId)} FROM ${from}`;
       const count = await n(
         `SELECT count(*) FROM ${from} WHERE (${e}) IS NULL`,
@@ -527,14 +543,17 @@ export async function compileOperation(
             "SCHEMA",
             `Pivot category ${category} conflicts with an identifier name`,
           );
-        columns.push(
-          column(category, requireColumn(cols, p.valuesId).type, id),
-        );
-        const a =
-          p.aggregate === "error"
-            ? `first(${value})`
-            : aggregate(p.aggregate, value);
-        return `${p.fill === null ? "" : "coalesce("}${a} FILTER(WHERE CAST(${name} AS VARCHAR)=${l(category)})${p.fill === null ? "" : `,${l(p.fill)})`} AS ${q(id)}`;
+        const output = aggregateColumn(p.aggregate,category,id,requireColumn(cols,p.valuesId));
+        columns.push(output);
+        const condition = `CAST(${name} AS VARCHAR)=${l(category)}`;
+        const a = p.aggregate === "error" ? `first(${value})`
+          : p.aggregate === "count_missing" ? `count(*) FILTER(WHERE ${condition} AND ${value} IS NULL)`
+          : aggregate(p.aggregate,value);
+        const cell = p.aggregate === "count_missing" ? a : `${a} FILTER(WHERE ${condition})`;
+        // A present cell containing NULL is distinct from an absent key.
+        const fill = p.fill === null ? "NULL" : output.type === "text" ? l(String(p.fill))
+          : `CAST(${l(p.fill)} AS ${{integer:"BIGINT",decimal:"DOUBLE",boolean:"BOOLEAN",date:"DATE",timestamp:"TIMESTAMP"}[output.type]})`;
+        return `CASE WHEN count(*) FILTER(WHERE ${condition})=0 THEN ${fill} ELSE ${cell} END AS ${q(id)}`;
       });
       sql = `SELECT ${[...keys, ...parts].join(", ")}, md5(CAST(list("__rid" ORDER BY "__rid") AS VARCHAR)) AS "__rid", flatten(list("__lineage")) AS "__lineage" FROM ${from}${keys.length ? ` GROUP BY ${keys}` : ""}`;
       ordered = false;
@@ -670,17 +689,7 @@ export async function compileOperation(
         if (columns.some((x) => x.name === a.name))
           throw new CanvasError("SCHEMA", `Duplicate summary name ${a.name}`);
         const field = a.fn === "count" ? "*" : c(a.columnId);
-        columns.push(
-          column(
-            a.name,
-            ["count", "count_valid", "count_missing", "distinct"].includes(a.fn)
-              ? "integer"
-              : ["min", "max"].includes(a.fn)
-                ? requireColumn(cols, a.columnId).type
-                : "decimal",
-            a.id,
-          ),
-        );
+        columns.push(aggregateColumn(a.fn,a.name,a.id,a.fn === "count" ? undefined : requireColumn(cols,a.columnId)));
         return `${aggregate(a.fn, field, a.q)} AS ${q(a.id)}`;
       });
       sql = `SELECT ${[...keys, ...fields].join(", ")},coalesce(md5(CAST(list("__rid" ORDER BY "__rid") AS VARCHAR)),'empty') AS "__rid",coalesce(flatten(list("__lineage")),[]::VARCHAR[]) AS "__lineage" FROM ${from}${keys.length ? ` GROUP BY ${keys}` : ""}`;

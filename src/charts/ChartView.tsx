@@ -1,3 +1,4 @@
+import { tableCSV } from "../export/csv";
 import { ColorInput } from "../editor/ColorInput";
 import { StyleControls } from "./StyleControls";
 import { ChartBlocks } from "./ChartBlocks";
@@ -148,6 +149,7 @@ export function ChartView({
   client,
   revision,
   onContributors,
+  onDuplicate, onDelete,
   onExtract,
   onCategory,
   onCreateFilter,
@@ -160,6 +162,8 @@ export function ChartView({
   revision: number;
   onContributors: (ids: string[]) => void;
   onCategory: (columnId: string) => void;
+  onDuplicate:()=>void;
+  onDelete:()=>void;
   onExtract: (c: Chart) => void;
   onCreateFilter: (c: Chart, expression: Expr) => void;
 }) {
@@ -174,6 +178,11 @@ export function ChartView({
     setBusy(true);
     setResolved(undefined);
     setSelection(null);
+    if (revision < 0) {
+      setBusy(false);
+      setError("Run the complete input recipe to view this chart.");
+      return;
+    }
     client
       .request("chart", { chart })
       .then((r) => {
@@ -206,6 +215,9 @@ export function ChartView({
     const next: Layer = {
       ...previous,
       mark,
+      x2:undefined,
+      aggregate: ["bar","heatmap","choropleth"].includes(mark) ? previous.aggregate : undefined,
+      ...(["count","histogram"].includes(mark) ? {y:undefined} : {}),
       ...(isPieMark(mark)
         ? {
             aggregate:
@@ -378,7 +390,10 @@ export function ChartView({
                   <h3>
                     {chart.layers.find((l) => l.id === t.id)?.mark}{" "}
                     transformation
-                  </h3>
+                </h3>
+                <button onClick={()=>download(chart.name+" - "+t.id+".csv",tableCSV(t),"text/csv")}>
+                  <Download size={14}/>Export statistics CSV
+                </button>
                   <DataTable
                     table={t}
                     onSelect={(i) => onContributors(t.lineage[i])}
@@ -397,6 +412,10 @@ export function ChartView({
         )}
       </section>
       <aside className="chart-config">
+        <div className="output-actions">
+          <button onClick={onDuplicate}>Duplicate chart</button>
+          <button className="danger-text" onClick={onDelete}>Delete chart</button>
+        </div>
         <Text
           label="Chart name"
           value={chart.name}
@@ -585,6 +604,7 @@ export function ChartView({
                 )}
               </details>
             )}
+            {layer.mark==="heatmap" && <p className="muted">X and Y locate the cell. Choose a Color field to show a value or its summary. Count uses every row with both coordinates.</p>}
             {layer.mark === "rule" ? (
               <Text
                 label="Reference value"
@@ -636,7 +656,7 @@ export function ChartView({
                   )}
                 {layer.mark !== "choropleth" && !isPieMark(layer.mark) && (
                   <ColumnSelect
-                    label="Color field"
+                    label={layer.mark==="heatmap" ? "Color field · cell value" : "Color field"}
                     value={layer.color || ""}
                     columns={columns}
                     optional
@@ -732,7 +752,7 @@ export function ChartView({
             )}
           </fieldset>
         ))}
-        {!circular && (
+        {!circular && chart.layers.length < 10 && (
           <button
             onClick={() =>
               onChange({
@@ -828,17 +848,8 @@ export function ChartView({
               />
             ))}
             {(["xDomain", "yDomain"] as const).map((k) => (
-              <Text
-                key={k}
-                label={`${k[0].toUpperCase()} domain (min,max; blank = auto)`}
-                value={chart.scales[k]?.join(",") || ""}
-                onChange={(v) => {
-                  const a = v.split(",").map(Number);
-                  if (!v) scale(k, undefined);
-                  else if (a.length === 2 && a.every(Number.isFinite))
-                    scale(k, a);
-                }}
-              />
+              <DomainInput key={chart.id+k} axis={k[0]} value={chart.scales[k]}
+                onChange={v=>scale(k,v)} />
             ))}
           </details>
         )}
@@ -879,4 +890,23 @@ export function ChartView({
       </aside>
     </div>
   );
+}
+
+function DomainInput({axis,value,onChange}:{axis:string;value?:number[];onChange:(v?:number[])=>void}) {
+  const [draft,setDraft]=useState<string>();
+  const raw=draft ?? value?.join(",") ?? "";
+  const parts=raw.split(",");
+  const valid=parts.length===2 && parts.every(x=>x.trim() && Number.isFinite(Number(x))) && Number(parts[0])<Number(parts[1]);
+  return <Field label={axis.toUpperCase()+" domain (min,max; blank = auto)"}>
+    <input value={raw} aria-invalid={!!raw && !valid}
+      onBlur={()=>setDraft(undefined)}
+      onChange={e=>{
+        const next=e.target.value;
+        setDraft(next);
+        const a=next.split(",");
+        if(!next) onChange();
+        else if(a.length===2 && a.every(x=>x.trim() && Number.isFinite(Number(x))) && Number(a[0])<Number(a[1])) onChange(a.map(Number));
+      }}/>
+    {!!raw && !valid && <small>Enter a minimum and a larger maximum separated by a comma.</small>}
+  </Field>;
 }

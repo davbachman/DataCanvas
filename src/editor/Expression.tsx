@@ -1,3 +1,4 @@
+import { useState } from "react";
 import type { Column, Expr } from "../domain/model";
 import { col, lit, binary } from "../domain/model";
 export function ExpressionEditor({
@@ -100,26 +101,17 @@ export function ExpressionEditor({
             <option value="boolean">Boolean</option>
             <option value="missing">Missing</option>
           </select>
-          {value.value !== null && (
-            <input
-              aria-label={`${label} literal value`}
-              value={
-                typeof value.value === "object"
-                  ? value.value.value
-                  : String(value.value)
-              }
-              onChange={(e) =>
-                onChange(
-                  lit(
-                    typeof value.value === "number"
-                      ? Number(e.target.value)
-                      : typeof value.value === "boolean"
-                        ? e.target.value === "true"
-                        : e.target.value,
-                  ),
-                )
-              }
-            />
+          {typeof value.value === "number" ? (
+            <NumericLiteral label={label} value={value.value} onChange={n=>onChange(lit(n))}/>
+          ) : typeof value.value === "boolean" ? (
+            <select aria-label={label+" literal value"} value={String(value.value)}
+              onChange={e=>onChange(lit(e.target.value==="true"))}>
+              <option>true</option><option>false</option>
+            </select>
+          ) : value.value !== null && (
+            <input aria-label={label+" literal value"}
+              value={typeof value.value==="object" ? value.value.value : value.value}
+              onChange={e=>onChange(lit(e.target.value))}/>
           )}
         </div>
       ) : value.kind === "binary" ? (
@@ -249,4 +241,17 @@ export function ExpressionEditor({
       )}
     </fieldset>
   );
+}
+
+function NumericLiteral({label,value,onChange}:{label:string;value:number;onChange:(v:number)=>void}) {
+  const [draft,setDraft]=useState<string>();
+  const valid=(v:string)=>v.trim()!=="" && Number.isFinite(Number(v));
+  return <input aria-label={label+" literal value"} inputMode="decimal"
+    value={draft ?? String(value)} aria-invalid={draft!==undefined && !valid(draft)}
+    onBlur={()=>setDraft(undefined)}
+    onChange={e=>{
+      const raw=e.target.value;
+      setDraft(raw);
+      if(valid(raw)) onChange(Number(raw));
+    }}/>;
 }

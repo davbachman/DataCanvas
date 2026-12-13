@@ -244,16 +244,61 @@ export function compareTables(
         "Compared ordered rows with explicit absolute numeric tolerance " +
         tolerance,
     };
-  const used = new Set<number>();
-  for (const row of left) {
-    const i = right.findIndex((r, i) => !used.has(i) && same(row, r));
-    if (i < 0)
-      return {
-        equal: false,
-        message: "Row multiset differs (including duplicate multiplicity).",
-        example: row,
-      };
-    used.add(i);
+  // Partition by exact fields (including the missing-value pattern).
+  // For one numeric dimension sorting is sufficient. For overlapping
+  // multidimensional tolerance boxes find a one-to-one matching.
+  const numeric = a.columns.flatMap((c,i) => c.type === "decimal" && tolerance > 0 ? [i] : []);
+  const buckets = new Map<string, {l: any[][]; r: any[][]}>();
+  const key = (row:any[]) => JSON.stringify(row.map((v,i) =>
+    numeric.includes(i) && v !== null && v !== "" && Number.isFinite(Number(v)) ? true : v));
+  for (const [side,rows] of [["l",left],["r",right]] as const)
+    for (const row of rows) {
+      const k = key(row);
+      if (!buckets.has(k)) buckets.set(k,{l:[],r:[]});
+      buckets.get(k)![side].push(row);
+    }
+  const mismatch = (example:any[]) => ({
+    equal:false, message:"Row multiset differs (including duplicate multiplicity).", example,
+  });
+  for (const {l,r} of buckets.values()) {
+    if (l.length !== r.length) return mismatch(l[0] || r[0]);
+    if (!numeric.length) continue;
+    const order = (x:any[], y:any[]) => {
+      for (const i of numeric) {
+        const d = Number(x[i])-Number(y[i]);
+        if (d) return d;
+      }
+      return 0;
+    };
+    l.sort(order);
+    r.sort(order);
+    if (l.every((row,i)=>same(row,r[i]))) continue;
+    if (numeric.length === 1) return mismatch(l.find((row,i)=>!same(row,r[i]))!);
+    const owner = new Int32Array(r.length).fill(-1);
+    for (let start=0; start<l.length; start++) {
+      const queue=[start], parents = new Map<number,[number,number]>();
+      const visited = new Set<number>();
+      let matched=false;
+      search: for (const i of queue) {
+        for(let j=0;j<r.length;j++) {
+          if (visited.has(j) || !same(l[i],r[j])) continue;
+          visited.add(j);
+          if (owner[j] < 0) {
+            let row=i, slot=j;
+            while (true) {
+              owner[slot]=row;
+              if (row===start) break;
+              [row,slot]=parents.get(row)!;
+            }
+            matched=true;
+            break search;
+          }
+          parents.set(owner[j],[i,j]);
+          queue.push(owner[j]);
+        }
+      }
+      if (!matched) return mismatch(l[start]);
+    }
   }
   return {
     equal: true,

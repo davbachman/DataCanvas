@@ -1,7 +1,12 @@
+import { duplicateOperation, duplicateRecipe, duplicateChart } from "./domain/editing";
+import { BulkTransform } from "./editor/ColumnTools";
+import { OutputProgress, StepChanges } from "./editor/Progress";
+import { completeRecipe, checkSubmission } from "./domain/submission";
+import { tableCSV } from "./export/csv";
 import { SubmissionChecklist } from "./editor/SubmissionChecklist";
 import { CodeView } from "./editor/CodeView";
 import { extractChartTransformation } from "./charts/extract";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   Play,
   StepForward,
@@ -62,7 +67,7 @@ import {
   autosave,
   recover,
   recoveries,
-  packBundle,
+  type RecoveryEntry,
   unpackBundle,
   download,
 } from "./persistence/bundle";
@@ -93,7 +98,6 @@ const categories = [
   "Summarize",
   "Checks",
 ];
-const safeCSV = (v: string) => '"' + v.replaceAll('"', '""') + '"';
 export default function App() {
   const [bundle, setBundle] = useState<Bundle>(),
     [selected, setSelected] = useState<{ kind: string; id: string }>({
@@ -115,13 +119,17 @@ export default function App() {
     [error, setError] = useState(""),
     [notice, setNotice] = useState(""),
     [exportingCode, setExportingCode] = useState(false),
+    [bulk,setBulk]=useState(false),
+    [validation,setValidation]=useState(""),
+    [checkedCharts,setCheckedCharts]=useState<Record<string,string>>({}),
+    [contributorRows,setContributorRows]=useState<any[]>([]),
     [auto, setAuto] = useState(true),
     [dark, setDark] = useState(false),
     [importFile, setImportFile] = useState<File>(),
     [replaceSource, setReplaceSource] = useState<Source>(),
     [showExamples, setShowExamples] = useState(false),
     [showRecovery, setShowRecovery] =
-      useState<{ bundle: Bundle; savedAt: number }[]>(),
+      useState<RecoveryEntry[]>(),
     [showHelp, setShowHelp] = useState(false),
     [submissionDialog, setSubmissionDialog] = useState<"settings" | "save">(),
     [maximized, setMaximized] = useState(false),
@@ -132,6 +140,7 @@ export default function App() {
     [stepCount, setStepCount] = useState(0),
     [insertAt, setInsertAt] = useState<number | null>(null),
     [tableHeight, setTableHeight] = useState(260);
+  const session = useRef(uid("session"));
   const history = useRef<Bundle[]>([]),
     future = useRef<Bundle[]>([]),
     client = useRef<WorkerClient | undefined>(undefined),
@@ -177,8 +186,9 @@ export default function App() {
   useEffect(() => {
     if (!bundle) return;
     setSaveStatus("Saving recovery…");
+    const key=session.current;
     const timer = setTimeout(() => {
-      autosave(bundle)
+      autosave(bundle,key)
         .then(() => setSaveStatus("Recovery saved"))
         .catch((e) => setSaveStatus("Recovery error: " + e.message));
     }, 400);
@@ -229,7 +239,10 @@ export default function App() {
     }
     future.current = [];
     setHistoryVersion((v) => v + 1);
+    setValidation("");
     if (semantic) {
+      setLineage([]);
+      setCheckedCharts({});
       next = {
         ...next,
         project: {
@@ -290,6 +303,14 @@ export default function App() {
     const prev = stack.pop();
     if (!prev || !bundleRef.current) return;
     (redo ? history.current : future.current).push(bundleRef.current);
+    setValidation("");
+    setCheckedCharts({});
+    setLineage([]);
+    setStepCount(0);
+    if (![...prev.project.sources,...prev.project.recipes,...prev.project.charts].some(item=>item.id===selected.id)) {
+      setSelected(prev.project.recipes.length ? {kind:"recipe",id:prev.project.recipes[0].id} : {kind:"source",id:prev.project.sources[0]?.id || ""});
+      setOperationId("");
+    }
     runSerial.current++;
     client.current?.invalidate();
     setBundle({
@@ -307,8 +328,14 @@ export default function App() {
   async function loadBundle(next: Bundle) {
     try {
       validateProject(next.project);
-      if (bundleRef.current) await autosave(bundleRef.current);
-      history.current.push(bundleRef.current!);
+      if (bundleRef.current) await autosave(bundleRef.current,session.current).catch(e=>setNotice("Could not save recovery. "+e.message));
+      session.current = uid("session");
+      history.current = [];
+      setLineage([]);
+      setBulk(false);
+      setAuto(true);
+      setValidation("");
+      setCheckedCharts({});
       future.current = [];
       runSerial.current++;
       client.current?.invalidate();
@@ -345,13 +372,18 @@ export default function App() {
   const autoRunTimer = useRef<ReturnType<typeof setTimeout> | undefined>(
     undefined,
   );
-  async function run(mode: "all" | "selected" | "step" = "selected") {
+  const large = !!bundle && Object.values(bundle.assets).some(bytes=>bytes.byteLength>=5*1024*1024);
+  async function run(mode: "all" | "selected" | "step" | "validate" | "preview" = "selected") {
     clearTimeout(autoRunTimer.current);
     const b = bundleRef.current;
     if (!b || !client.current) return;
     const serial = ++runSerial.current;
     client.current.invalidate();
     setStatus("running");
+    setResult(undefined);
+    setValidation("");
+    setCheckedCharts({});
+    setLineage([]);
     setError("");
     setProgress(
       mode === "step"
@@ -364,12 +396,19 @@ export default function App() {
         : undefined;
     if (mode === "step") setStepCount(count!);
     try {
+      if(mode==="validate") {
+        setProgress("Checking the portable project and recomputing all outputs…");
+        await client.current.request("portable",{bundle:b,allowDrafts:false});
+        if(serial!==runSerial.current) return;
+        client.current.cancel();
+      }
       const r: RunResult = await client.current.request(
         "run",
         {
           bundle: b,
           options: {
-            ...(mode === "all"
+            ...(mode==="preview" && large ? {previewRows:40} : {}),
+            ...(["all","validate"].includes(mode) || (mode==="preview" && !large)
               ? {}
               : recipe
                 ? { outputIds: [recipe.id] }
@@ -384,6 +423,34 @@ export default function App() {
         setProgress,
       );
       if (serial !== runSerial.current) return;
+      if (mode==="validate" || mode==="all" || b.project.submission?.enabled) {
+        const checked:Record<string,string>={};
+        r.charts=[];
+        for(const c of b.project.charts) {
+          if(!completeRecipe(b.project,r,c.inputRecipeId)) continue;
+          if(mode!=="all" && mode!=="validate" && !b.project.submission?.required.some(item=>item.kind==="chart" && item.name===c.name)) continue;
+          try {
+            const resolved=await client.current.request("chart",{chart:c});
+            if(serial!==runSerial.current) return;
+            r.charts.push({id:c.id,authored:resolved.authored});
+            checked[c.id]=JSON.stringify(c);
+          } catch(e) {
+            if(serial!==runSerial.current) return;
+            if(mode==="all" || mode==="validate") {
+              r.status="failed";
+              r.errors.push({recipeId:c.inputRecipeId,code:"CHART",message:c.name+" — "+(e as Error).message});
+            }
+          }
+        }
+        if (serial!==runSerial.current) return;
+        setCheckedCharts(checked);
+        if(mode==="validate"){
+          const report=checkSubmission(b.project,r);
+          const valid=r.status==="ready" && report.ready && !r.diagnostics.some(d=>d.severity==="required");
+          setValidation(valid ? "Verified. The file reopens and all outputs recomputed successfully." :
+            "Needs attention. "+(report.issues[0]?.message || r.errors[0]?.message || "Check the required data checks."));
+        }
+      }
       setResult(r);
       setStatus(r.status);
       setProgress(
@@ -395,15 +462,16 @@ export default function App() {
         setOperationId(recipe.operations[count - 1].id);
     } catch (e) {
       if (serial !== runSerial.current) return;
+      if(mode==="validate") setValidation("Validation failed. "+(e as Error).message);
       setStatus((e as Error).message === "Canceled" ? "canceled" : "failed");
       setError((e as Error).message);
     }
   }
   useEffect(() => {
     if (!bundle || !auto) return;
-    autoRunTimer.current = setTimeout(() => run("all"), 650);
+    autoRunTimer.current = setTimeout(() => run("preview"), large ? 1500 : 650);
     return () => clearTimeout(autoRunTimer.current);
-  }, [bundle?.project.projectId, bundle?.project.revision, auto]);
+  }, [bundle?.project.projectId, bundle?.project.revision, bundle?.assets, auto]);
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
       const typing = ["INPUT", "TEXTAREA", "SELECT"].includes(
@@ -429,7 +497,21 @@ export default function App() {
     const current = bundleRef.current;
     if (!current) return;
     if (current.project.submission?.enabled) setSubmissionDialog("save");
-    else download(current.project.title + ".datacanvas", packBundle(current));
+    else void downloadPortable();
+  }
+  async function downloadPortable() {
+    const current=bundleRef.current;
+    if(!current) return;
+    try {
+      const {bytes,drafts}=await client.current!.request("portable",{bundle:current,allowDrafts:true});
+      if (current!==bundleRef.current) throw new Error("Project changed during save. Save the current version again.");
+      download(current.project.title+".datacanvas",bytes);
+      setSubmissionDialog(undefined);
+      setNotice(drafts ? "Saved with "+drafts+" unfinished draft steps. Complete them before submission." : "Portable project saved and checked for reopening.");
+    } catch(e) {
+      setSubmissionDialog(undefined);
+      setError("Could not save a reopenable project. "+(e as Error).message);
+    }
   }
   function open(kind: string, id: string) {
     setSelected({ kind, id });
@@ -492,18 +574,7 @@ export default function App() {
       changeRecipe((r) => r.operations.splice(index, 1));
       setOperationId("");
     } else if (action === "duplicate") {
-      const copy = structuredClone(op);
-      copy.id = uid("op");
-      if (copy.kind === "regex") copy.params.outputId = uid("c");
-      if (copy.kind === "split")
-        copy.params.ids = copy.params.ids.map(() => uid("c"));
-      if (copy.kind === "derive") copy.params.columnId = uid("c");
-      if (copy.kind === "summarize")
-        copy.params.aggregates.forEach((a: any) => (a.id = uid("c")));
-      if (copy.kind === "longer") {
-        copy.params.namesId = uid("c");
-        copy.params.valuesId = uid("c");
-      }
+      const copy = duplicateOperation(op,step?.after?.columns || columns);
       changeRecipe((r) => r.operations.splice(index + 1, 0, copy));
       setOperationId(copy.id);
     } else {
@@ -562,19 +633,13 @@ export default function App() {
   }
   async function exportTable() {
     try {
-      const t: TableResult = await client.current!.request("table", {
-        tableId: selected.id,
-      });
-      const csv = [
-        t.columns.map((c) => safeCSV(c.name)).join(","),
-        ...t.rows.map((r) =>
-          t.columns
-            .map((c) =>
-              r[c.id] === null ? "" : safeCSV(displayValue(r[c.id])),
-            )
-            .join(","),
-        ),
-      ].join("\r\n");
+      if (!p || !result || !result.tables[selected.id] ||
+        (recipe && !completeRecipe(p,result,recipe.id)))
+        throw new Error(chart ? "Use Export statistics CSV on the chart’s Statistical tables tab." : "Run the complete current recipe before exporting.");
+      const generation=client.current!.generation;
+      const t: TableResult = await client.current!.request("table", {tableId:selected.id});
+      if(generation!==client.current!.generation || bundleRef.current!==bundle) throw new Error("The project changed. Run again before exporting.");
+      const csv=tableCSV(t);
       download(
         (recipe?.name || source?.name || "table") + ".csv",
         csv,
@@ -599,7 +664,13 @@ export default function App() {
     }
   }
   function exportSQL() {
-    if (!result || !bundle) return;
+    if (!bundle) return;
+    try {
+      validateCodeExport(bundle,result);
+    } catch(e) {
+      setError((e as Error).message);
+      return;
+    }
     let setup =
       "-- DuckDB SQL. Import the included immutable assets using the saved import settings.\n-- This export registers typed source tables with stable physical column names.\n";
     for (const s of p!.sources) {
@@ -625,7 +696,7 @@ export default function App() {
     download(
       p!.title + " SQL.zip",
       zipSync({
-        "analysis.sql": strToU8(setup + "\n" + result.sql),
+        "analysis.sql": strToU8(setup + "\n" + result!.sql),
         "manifest.json": strToU8(JSON.stringify(p, null, 2)),
         ...bundle.assets,
       }),
@@ -685,33 +756,15 @@ export default function App() {
       setError((e as Error).message);
     }
   }
-  const contributorRows = useMemo(() => {
-    if (!bundle || !lineage.length) return [];
-    const bySource = new Map<string, number[]>();
-    for (const id of lineage) {
-      const split = id.lastIndexOf(":"),
-        source = id.slice(0, split),
-        row = Number(id.slice(split + 1));
-      bySource.set(source, [...(bySource.get(source) || []), row]);
-    }
-    return [...bySource]
-      .map(([id, indexes]) => {
-        const source = bundle.project.sources.find((s) => s.id === id);
-        if (!source) return null;
-        const data = parseAsset(
-          bundle.assets[source.assetRef],
-          source.importSpec,
-        );
-        return {
-          source,
-          rows: indexes
-            .slice(0, 100)
-            .map((index) => ({ index, values: data.rows[index - 1] })),
-          count: indexes.length,
-        };
-      })
-      .filter(Boolean);
-  }, [lineage, bundle?.assets]);
+  useEffect(()=>{
+    setContributorRows([]);
+    if(!lineage.length || !bundle || !result) return;
+    let active=true;
+    client.current!.request("contributors",{ids:lineage}).then(groups=>{
+      if(active) setContributorRows(groups.map((g:any)=>({...g,source:bundle.project.sources.find(s=>s.id===g.id)})).filter((g:any)=>g.source));
+    }).catch(e=>{if(active && e.message!=="Canceled")setError(e.message)});
+    return ()=>{active=false};
+  },[lineage,bundle?.assets,result]);
   if (!bundle || !p)
     return (
       <div className="loading-screen">
@@ -760,7 +813,9 @@ export default function App() {
             }, false)
           }
         />
-        <nav className="menus">
+        <nav className="menus" onClick={e=>{
+          if((e.target as HTMLElement).closest("button")) (e.target as HTMLElement).closest("details")?.removeAttribute("open");
+        }}>
           <details>
             <summary>
               File <ChevronDown size={12} />
@@ -791,7 +846,10 @@ export default function App() {
                 Assignment submission checklist…
               </button>
               <hr />
-              <button onClick={exportTable}>
+              <button onClick={()=>{setSubmissionDialog("save");void run("validate");}}>
+                  Run and validate for submission
+                </button>
+                <button onClick={exportTable}>
                 Export clean CSV + dictionary
               </button>
               <button onClick={exportSQL}>Export SQL + source assets</button>
@@ -990,7 +1048,9 @@ export default function App() {
               <Plus size={17} />
             </button>
           </div>
-          <div className="project-tree">
+          <OutputProgress project={p} result={result} checked={checkedCharts} open={open}
+              validation={validation} show={()=>setSubmissionDialog("save")}/>
+            <div className="project-tree">
             <div className="tree-group">
               <h3>
                 <Table2 size={14} />
@@ -1196,6 +1256,7 @@ export default function App() {
             <QueryView
               project={p}
               client={client.current!}
+              resultState={result}
               onChange={(queries) =>
                 edit((p) => {
                   p.queries = queries;
@@ -1208,10 +1269,28 @@ export default function App() {
               columns={getColumns({ kind: "recipe", id: chart.inputRecipeId })}
               project={p}
               client={client.current!}
-              revision={result ? client.current!.generation : -1}
+              revision={completeRecipe(p,result,chart.inputRecipeId) ? client.current!.generation : -1}
+              onDuplicate={()=>{
+                const copy=duplicateChart(chart,p.charts);
+                edit(p=>p.charts.push(copy),false);
+                open("chart",copy.id);
+              }}
+              onDelete={()=>{
+                if (p.reportItems.some(i=>i.refId===chart.id || i.evidenceIds?.includes(chart.id))) {
+                  setError("Remove the report link to this chart before deleting it.");
+                  return;
+                }
+                edit(p=>{
+                  p.charts=p.charts.filter(c=>c.id!==chart.id);
+                  if(p.viewState.selectedChart===chart.id) delete p.viewState.selectedChart;
+                },false);
+                open("recipe",chart.inputRecipeId);
+              }}
               onChange={(c) =>
                 edit((p) => {
                   p.charts = p.charts.map((x) => (x.id === c.id ? c : x));
+                  for(const item of p.reportItems)
+                    if(item.evidenceIds?.includes(c.id)) item.reviewRevision=p.revision-1;
                 }, false)
               }
               onContributors={(ids) => {
@@ -1350,14 +1429,31 @@ export default function App() {
                             </button>
                           ))}
                         </div>
-                        <span>{recipe.operations.length} operations</span>
-                        <label className="auto-preview">
+                        <details className="recipe-tools">
+                        <summary>Recipe tools</summary>
+                        <div className="menu-popover">
+                          <button onClick={()=>{
+                            const copy=duplicateRecipe(recipe,p.recipes);
+                            edit(p=>p.recipes.push(copy));
+                            open("recipe",copy.id);
+                          }}>Duplicate recipe</button>
+                          <button onClick={()=>{
+                            if(!completeRecipe(p,result,recipe.id)){
+                              setError("Run the complete recipe before transforming its output columns.");
+                              return;
+                            }
+                            setBulk(true);
+                          }}>Transform multiple columns…</button>
+                        </div>
+                      </details>
+                      <span>{recipe.operations.length} operations</span>
+                        <label className="auto-preview" title={large?"Large source. Preview runs only this recipe and its dependencies, with 40 visible rows. Use Run all outputs for every branch.":undefined}>
                           <input
                             type="checkbox"
                             checked={auto}
                             onChange={(e) => setAuto(e.target.checked)}
                           />
-                          Auto preview
+                          {large ? "Auto preview · 40 rows" : "Auto preview"}
                         </label>
                       </div>
                       {editor === "Blocks" ? (
@@ -1618,7 +1714,9 @@ export default function App() {
                               <Trash2 size={15} />
                             </button>
                           </div>
+                          {step?.after && <StepChanges step={step} op={op}/>}
                           <Configure
+                            key={op.id}
                             operation={op}
                             previewRename={(params, columns) =>
                               client.current!.request("renamePreview", {
@@ -1706,10 +1804,11 @@ export default function App() {
                                 ) ||
                                 p.charts.some(
                                   (c) => c.inputRecipeId === recipe.id,
-                                );
+                          ) || p.queries.some(q=>Object.values(q.tableBindings).includes(recipe.id)) ||
+                            p.reportItems.some(i=>i.refId===recipe.id || i.evidenceIds?.includes(recipe.id));
                               if (used) {
                                 setError(
-                                  "This recipe is referenced by another recipe or chart. Update those references before deleting it.",
+                                  "This recipe is referenced by a recipe, chart, report or SQL query. Update those references before deleting it.",
                                 );
                                 return;
                               }
@@ -2279,6 +2378,14 @@ export default function App() {
           }}
         />
       )}
+      {bulk && recipe && <BulkTransform columns={getColumns({kind:"recipe",id:recipe.id})}
+        onClose={()=>setBulk(false)} onApply={ops=>{
+          if(recipe.operations.length+ops.length>500) throw new Error("This would exceed 500 steps. Start a branch first.");
+          changeRecipe(r=>r.operations.push(...ops));
+          setOperationId(ops[0].id);
+          setInspector("Configure");
+          setBulk(false);
+        }}/>}
       {submissionDialog && (
         <SubmissionChecklist
           project={p}
@@ -2291,10 +2398,10 @@ export default function App() {
             }, false)
           }
           onClose={() => setSubmissionDialog(undefined)}
-          onSave={() => {
-            download(p.title + ".datacanvas", packBundle(bundle));
-            setSubmissionDialog(undefined);
-          }}
+          onSave={downloadPortable}
+          onValidate={()=>run("validate")}
+          validation={validation}
+          running={status==="running"}
         />
       )}
       {showExamples && (
@@ -2425,10 +2532,10 @@ export default function App() {
                 .sort((a, b) => b.savedAt - a.savedAt)
                 .map((r) => (
                   <button
-                    key={r.bundle.project.projectId}
-                    onClick={() => loadBundle(r.bundle)}
+                    key={r.key}
+                    onClick={()=>r.load().then(loadBundle).catch(e=>setError(e.message))}
                   >
-                    <strong>{r.bundle.project.title}</strong>
+                    <strong>{r.title} · revision {r.revision}</strong>
                     <span>{new Date(r.savedAt).toLocaleString()}</span>
                   </button>
                 ))}
